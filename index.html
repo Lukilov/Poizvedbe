@@ -21,9 +21,14 @@ html,body{margin:0;background:#fff;color:var(--body);font:16px/1.625 var(--font)
 .cb .box{width:18px;height:18px;border-radius:4px;background:var(--c16);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px}
 .cb.on .box{background:var(--primary)}
 .ta .lbl{font-family:monospace}
-textarea{width:100%;height:179px;resize:none;border:0;border-radius:4px;background:var(--c10);color:var(--body);font:500 16px/22px monospace;padding:7px 10px;outline:none;transition:background-color .1s}
+textarea{display:block;width:100%;height:179px;min-height:100px;resize:none;border:0;border-radius:4px;background:var(--c10);color:var(--body);font:500 16px/22px monospace;padding:7px 10px;outline:none;transition:background-color .1s}
 textarea:hover{background:rgba(26,57,96,.13)}
 textarea:focus{box-shadow:0 0 0 2px rgba(22,118,243,.5)}
+.qwrap{position:relative}
+.grip{position:absolute;left:0;right:0;bottom:-6px;height:12px;cursor:ns-resize;z-index:2;touch-action:none}
+.grip::after{content:"";position:absolute;left:50%;top:4px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:rgba(28,52,84,.26);opacity:0;transition:opacity .15s}
+.qwrap:hover .grip::after,.grip.drag::after{opacity:1}
+body.resizing{cursor:ns-resize;user-select:none}
 .ctrl{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .sel{position:relative;width:192px;height:44px;padding:4px 0}
 .sel select{appearance:none;-webkit-appearance:none;width:100%;height:36px;border:0;border-radius:4px;background:var(--c10);color:var(--body);font:500 16px var(--font);padding:0 32px 0 10px;cursor:pointer;outline:none}
@@ -56,7 +61,7 @@ tbody tr:first-child td{border-top:0}
   <div class="demo">Demo verzija</div>
   <div class="field ta" style="padding-top:20px">
     <span class="lbl">Poizvedba</span>
-    <textarea id="q" spellcheck="false">SHOW TABLES;</textarea>
+    <div class="qwrap"><textarea id="q" spellcheck="false">SHOW TABLES;</textarea><div class="grip" id="grip" title="Povleci za spremembo višine"></div></div>
   </div>
   <div class="ctrl">
     <label>Podatkovna baza:</label>
@@ -1012,6 +1017,28 @@ const SEED = "CREATE DATABASE trgovina;\nUSE trgovina;\nCREATE TABLE agent (\n  
   // menjava baze ne pobriše rezultata, spremeni se le seznam relacij (kot izvirnik)
   $('db').onchange = e => { engine.use(e.target.value); renderDbs(); saveState(); };
   store(KEY_Q, null);
+  // višino polja za poizvedbo si zapomnimo (vlečeš spodnji desni kot)
+  const KEY_H = 'opbpeskovnik.height';
+  const savedH = parseInt(load(KEY_H), 10);
+  if (savedH >= 100) q.style.height = savedH + 'px';
+  // spodnji rob polja po celi širini: povleci navzdol ali navzgor
+  const grip = $('grip');
+  grip.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    const startY = ev.clientY, startH = q.offsetHeight;
+    grip.classList.add('drag'); document.body.classList.add('resizing');
+    try { grip.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    const move = e => { q.style.height = Math.max(100, startH + e.clientY - startY) + 'px'; };
+    const up = () => {
+      grip.classList.remove('drag'); document.body.classList.remove('resizing');
+      grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+      store(KEY_H, String(q.offsetHeight));
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  });
+  grip.addEventListener('dblclick', () => { q.style.height = ''; store(KEY_H, null); });
 
   loadSql().then(SQL => {
     engine = SQLSandbox.createEngine(SQL, SEED);
