@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poizvedbe</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"Roboto","Segoe UI",Helvetica,Arial,sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol";
+  --body:rgba(24,39,57,.94);--secondary:rgba(27,43,65,.72);--c5:rgba(25,59,103,.05);--c10:rgba(26,57,96,.1);
+  --c16:rgba(28,55,90,.16);--c26:rgba(28,52,84,.26);--primary:rgb(22,118,243);--error:rgb(231,24,24);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--body);font:16px/1.625 var(--font);-webkit-font-smoothing:antialiased}
+.page{display:flex;flex-direction:column;gap:16px;padding:16px;width:100%}
+.hrow{display:flex;gap:16px}
+.field{display:flex;flex-direction:column;padding-top:16px}
+.field .lbl{font-size:14px;font-weight:500;line-height:14px;color:var(--secondary);padding:0 0 7px 1px}
+.ro{width:192px;height:36px;border:1px dashed var(--c26);border-radius:4px;padding:0 6px;display:flex;align-items:center;font-weight:500;color:var(--secondary);background:transparent;font:500 16px var(--font);outline:none}
+.cb{display:flex;align-items:center;gap:9px;height:36px;margin-left:3px;cursor:pointer;user-select:none;align-self:flex-end;line-height:19.2px}
+.cb .box{width:18px;height:18px;border-radius:4px;background:var(--c16);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px}
+.cb.on .box{background:var(--primary)}
+.ta .lbl{font-family:monospace}
+textarea{width:100%;height:179px;resize:none;border:0;border-radius:4px;background:var(--c10);color:var(--body);font:500 16px/22px monospace;padding:7px 10px;outline:none;transition:background-color .1s}
+textarea:hover{background:rgba(26,57,96,.13)}
+textarea:focus{box-shadow:0 0 0 2px rgba(22,118,243,.5)}
+.ctrl{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.sel{position:relative;width:192px;height:44px;padding:4px 0}
+.sel select{appearance:none;-webkit-appearance:none;width:100%;height:36px;border:0;border-radius:4px;background:var(--c10);color:var(--body);font:500 16px var(--font);padding:0 32px 0 10px;cursor:pointer;outline:none}
+.sel select:focus{box-shadow:0 0 0 2px rgba(22,118,243,.5)}
+.sel::after{content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--secondary);border-bottom:2px solid var(--secondary);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.btn{height:36px;border:0;border-radius:4px;background:var(--c5);color:var(--primary);font:500 16px var(--font);padding:0 14px;cursor:pointer;transition:background-color .1s}
+.btn:hover{background:rgba(25,59,103,.09)}
+.btn:active{background:var(--c16)}
+.btn:disabled{color:rgba(28,52,84,.36);cursor:default;background:var(--c5)}
+.btn.red{color:var(--error)}
+.grid{border:1px solid var(--c16);height:400px;overflow:auto;background:#fff}
+.grid[hidden]{display:none}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+th{height:56px;text-align:left;font-size:14px;font-weight:500;padding:0 16px;position:sticky;top:0;background:#fff;box-shadow:inset 0 -1px 0 var(--c10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+td{padding:4px 16px;line-height:22px;min-height:36px;height:36px;border-top:1px solid var(--c10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tbody tr:first-child td{border-top:0}
+.err{color:var(--error);line-height:26px}
+.ok{color:var(--secondary);line-height:26px;white-space:pre-wrap}
+.note{color:var(--secondary);font-size:14px;line-height:20px;margin-top:-8px}
+.note[hidden]{display:none}
+.rel{display:flex;flex-direction:column;gap:16px;padding:16px}
+.rel u{text-decoration:underline}
+.demo{align-self:flex-start;font-size:14px;font-weight:600;line-height:20px;color:rgb(22,118,243);background:rgba(22,118,243,.1);border-radius:4px;padding:4px 10px;margin-bottom:-8px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="demo">Demo verzija</div>
+  <div class="hrow">
+    <div class="field"><span class="lbl">Koda sobe</span><input class="ro" value="skupina1" readonly></div>
+    <div class="cb" id="sync"><span class="box"></span><span>Sinhroniziraj</span></div>
+  </div>
+  <div class="field ta" style="padding-top:20px">
+    <span class="lbl">Poizvedba</span>
+    <textarea id="q" spellcheck="false">SHOW TABLES;</textarea>
+  </div>
+  <div class="ctrl">
+    <label>Podatkovna baza:</label>
+    <div class="sel"><select id="db"></select></div>
+    <button class="btn" id="run" disabled>Poženi poizvedbo</button>
+    <button class="btn red" id="reset" title="Vrne bazo v izhodiščno stanje">Ponastavi bazo</button>
+    <button class="btn" id="undo" disabled title="Povrne stanje pred zadnjim zagonom">Razveljavi</button>
+  </div>
+  <div class="grid" id="grid" hidden></div>
+  <label class="err" id="err"></label>
+  <div class="note" id="note" hidden></div>
+  <div class="rel" id="rel"></div>
+</div>
+
+<script>/* SQL peskovnik: MySQL-podobno okolje nad SQLite (sql.js). Brez DOM-a, uporabno tudi v Node. */
+(function (root) {
+  'use strict';
+
+  /* ---------- pomožne funkcije ---------- */
+  function isoDate(s) {
+    if (s === null || s === undefined) return null;
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(s));
+    return m ? [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)] : null;
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function nowStr() {
+    const d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function dayNumber(p) { return Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); }
+
+  function registerFunctions(db) {
+    const f = (name, fn) => db.create_function(name, fn);
+    f('YEAR', function (x) { const p = isoDate(x); return p ? p[0] : null; });
+    f('MONTH', function (x) { const p = isoDate(x); return p ? p[1] : null; });
+    f('DAY', function (x) { const p = isoDate(x); return p ? p[2] : null; });
+    f('DAYOFMONTH', function (x) { const p = isoDate(x); return p ? p[2] : null; });
+    f('NOW', function () { return nowStr(); });
+    f('CURDATE', function () { return nowStr().slice(0, 10); });
+    f('DATEDIFF', function (a, b) {
+      const pa = isoDate(a), pb = isoDate(b);
+      return pa && pb ? dayNumber(pa) - dayNumber(pb) : null;
+    });
+    f('TIMESTAMPDIFF', function (unit, a, b) {
+      const pa = isoDate(a), pb = isoDate(b);
+      if (!pa || !pb) return null;
+      unit = String(unit).toUpperCase();
+      const months = (pb[0] - pa[0]) * 12 + (pb[1] - pa[1]) - (pb[2] < pa[2] ? 1 : 0);
+      if (unit === 'YEAR') return Math.trunc(months / 12);
+      if (unit === 'MONTH') return months;
+      if (unit === 'DAY') return dayNumber(pb) - dayNumber(pa);
+      if (unit === 'WEEK') return Math.trunc((dayNumber(pb) - dayNumber(pa)) / 7);
+      return null;
+    });
+    const concat = function () {
+      let out = '';
+      for (let i = 0; i < arguments.length; i++) {
+        if (arguments[i] === null || arguments[i] === undefined) return null;
+        out += String(arguments[i]);
+      }
+      return out;
+    };
+    f('CONCAT', function (a, b) { return concat(a, b); });
+    f('CONCAT', function (a, b, c) { return concat(a, b, c); });
+    f('CONCAT', function (a, b, c, d) { return concat(a, b, c, d); });
+    f('CONCAT', function (a, b, c, d, e) { return concat(a, b, c, d, e); });
+    f('CONCAT', function (a, b, c, d, e, g) { return concat(a, b, c, d, e, g); });
+    f('CEIL', function (x) { return x === null ? null : Math.ceil(x); });
+    f('CEILING', function (x) { return x === null ? null : Math.ceil(x); });
+    f('FLOOR', function (x) { return x === null ? null : Math.floor(x); });
+    const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    f('DATE_FORMAT', function (d, fmt) {
+      if (d === null || fmt === null) return null;
+      const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(String(d));
+      if (!m) return null;
+      const Y = +m[1], M = +m[2], D = +m[3], h = +(m[4] || 0), i = m[5] || '00', sec = m[6] || '00';
+      const wd = new Date(Date.UTC(Y, M - 1, D)).getUTCDay();
+      const doy = dayNumber([Y, M, D]) - dayNumber([Y, 1, 1]) + 1;
+      return String(fmt).replace(/%(.)/g, function (_, c) {
+        switch (c) {
+          case 'Y': return String(Y); case 'y': return String(Y).slice(-2);
+          case 'm': return pad(M); case 'c': return String(M);
+          case 'd': return pad(D); case 'e': return String(D);
+          case 'H': return pad(h); case 'k': return String(h);
+          case 'h': case 'I': return pad(h % 12 || 12); case 'l': return String(h % 12 || 12);
+          case 'i': return i; case 's': case 'S': return sec; case 'p': return h < 12 ? 'AM' : 'PM';
+          case 'M': return MONTHS[M - 1]; case 'b': return MONTHS[M - 1].slice(0, 3);
+          case 'W': return DAYS[wd]; case 'a': return DAYS[wd].slice(0, 3); case 'w': return String(wd);
+          case 'j': return ('00' + doy).slice(-3);
+          default: return c;
+        }
+      });
+    });
+    f('REVERSE', function (x) { return x === null ? null : String(x).split('').reverse().join(''); });
+  }
+
+  /* ---------- razčlenjevanje: komentarji, narekovaji, ločilo ';' ---------- */
+  function splitStatements(text) {
+    const out = [];
+    let cur = '';
+    const n = text.length;
+    let i = 0;
+    while (i < n) {
+      const c = text[i], d = text[i + 1];
+      if (c === '-' && d === '-' && (i + 2 >= n || /\s/.test(text[i + 2]))) {
+        while (i < n && text[i] !== '\n') i++;
+        continue;
+      }
+      if (c === '#') { while (i < n && text[i] !== '\n') i++; continue; }
+      if (c === '/' && d === '*') {
+        const e = text.indexOf('*/', i + 2);
+        i = e < 0 ? n : e + 2;
+        cur += ' ';
+        continue;
+      }
+      if (c === '`') {
+        const e = text.indexOf('`', i + 1);
+        const end = e < 0 ? n : e + 1;
+        cur += text.slice(i, end);
+        i = end;
+        continue;
+      }
+      if (c === "'" || c === '"') {
+        // niz: vedno ga zapišemo v enojnih narekovajih (kot MySQL tolmači "...")
+        let j = i + 1, s = '';
+        while (j < n) {
+          const ch = text[j];
+          if (ch === '\\' && j + 1 < n) {
+            const nx = text[j + 1];
+            s += nx === 'n' ? '\n' : nx === 't' ? '\t' : nx === '0' ? '\0' : nx;
+            j += 2;
+            continue;
+          }
+          if (ch === c) {
+            if (text[j + 1] === c) { s += c; j += 2; continue; }
+            break;
+          }
+          s += ch;
+          j++;
+        }
+        cur += "'" + s.replace(/'/g, "''") + "'";
+        i = j + 1;
+        continue;
+      }
+      if (c === ';') {
+        if (cur.trim()) out.push(cur.trim());
+        cur = '';
+        i++;
+        continue;
+      }
+      cur += c;
+      i++;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+
+  // položaj prvega ';' izven nizov in komentarjev (-1, če ga ni)
+  function firstSemicolon(text) {
+    const n = text.length;
+    for (let i = 0; i < n; i++) {
+      const c = text[i], d = text[i + 1];
+      if (c === '-' && d === '-' && (i + 2 >= n || /\s/.test(text[i + 2]))) { while (i < n && text[i] !== '\n') i++; continue; }
+      if (c === '#') { while (i < n && text[i] !== '\n') i++; continue; }
+      if (c === '/' && d === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? n : e + 1; continue; }
+      if (c === "'" || c === '"' || c === '`') {
+        let j = i + 1;
+        while (j < n) { if (text[j] === '\\' && c !== '`') { j += 2; continue; } if (text[j] === c) { if (text[j + 1] === c) { j += 2; continue; } break; } j++; }
+        i = j; continue;
+      }
+      if (c === ';') return i;
+    }
+    return -1;
+  }
+
+  // uporabi fn samo na delih izven nizov ('...') in `imen`
+  function mapOutside(sql, fn) {
+    const parts = sql.split(/('(?:[^']|'')*'|`[^`]*`)/);
+    for (let i = 0; i < parts.length; i += 2) parts[i] = fn(parts[i]);
+    return parts.join('');
+  }
+
+  function matchParen(s, openIdx) {
+    let depth = 0, inStr = false;
+    for (let i = openIdx; i < s.length; i++) {
+      const c = s[i];
+      if (c === "'") { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (c === '(') depth++;
+      else if (c === ')') { depth--; if (depth === 0) return i; }
+    }
+    return -1;
+  }
+
+  function topLevelFrom(s) {
+    let depth = 0, inStr = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === "'") { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (c === '(') depth++;
+      else if (c === ')') depth--;
+      else if (depth === 0 && /^FROM\b/i.test(s.slice(i)) && (i === 0 || /\W/.test(s[i - 1]))) return i;
+    }
+    return -1;
+  }
+
+  // X op ALL (SELECT ...)  /  X op ANY (SELECT ...)  -> (NOT) EXISTS
+  function rewriteQuantified(sql) {
+    const re = /([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?|`[^`]+`|\d+(?:\.\d+)?)\s*(>=|<=|<>|!=|=|>|<)\s*(ALL|ANY|SOME)\s*\(/i;
+    for (let guard = 0; guard < 50; guard++) {
+      const m = re.exec(sql);
+      if (!m) break;
+      const open = m.index + m[0].length - 1;
+      const close = matchParen(sql, open);
+      if (close < 0) break;
+      const body = sql.slice(open + 1, close).trim();
+      if (!/^SELECT\b/i.test(body)) break;
+      const afterSel = body.replace(/^SELECT\s+(DISTINCT\s+|ALL\s+)?/i, '');
+      const fromIdx = topLevelFrom(afterSel);
+      if (fromIdx < 0) break;
+      const sel = afterSel.slice(0, fromIdx).trim();
+      const rest = afterSel.slice(fromIdx);
+      const derived = '(SELECT ' + sel + ' AS __v ' + rest + ') AS __q';
+      const cond = m[1] + ' ' + m[2] + ' __q.__v';
+      const repl = /^ALL$/i.test(m[3])
+        ? 'NOT EXISTS (SELECT 1 FROM ' + derived + ' WHERE NOT (' + cond + '))'
+        : 'EXISTS (SELECT 1 FROM ' + derived + ' WHERE ' + cond + ')';
+      sql = sql.slice(0, m.index) + repl + sql.slice(close + 1);
+    }
+    return sql;
+  }
+
+  function translateCommon(sql) {
+    sql = rewriteQuantified(sql);
+    return mapOutside(sql, function (s) {
+      return s
+        // MySQL: '/' je vedno realno deljenje (5/2 = 2.5), DIV je celoštevilsko, || je OR
+        .replace(/\//g, '*1.0/')
+        .replace(/\bDIV\b/gi, '/ /*div*/')
+        .replace(/\|\|/g, ' OR/*pipe*/ ')
+        .replace(/\bMINUS\b/gi, 'EXCEPT')
+        .replace(/\bIF\s*\(/gi, 'IIF(')
+        .replace(/\bTIMESTAMPDIFF\s*\(\s*(YEAR|MONTH|DAY|WEEK)\s*,/gi, "TIMESTAMPDIFF('$1',")
+        .replace(/^INSERT\s+IGNORE\b/i, 'INSERT OR IGNORE');
+    });
+  }
+
+  function translateCreateTable(sql) {
+    sql = mapOutside(sql, function (s) {
+      return s
+        .replace(/\)\s*(ENGINE|DEFAULT\s+CHARSET|DEFAULT\s+CHARACTER|CHARSET|CHARACTER\s+SET|COLLATE|AUTO_INCREMENT|ROW_FORMAT)\b[^;]*$/i, ')')
+        .replace(/\bCHARACTER\s+SET\s+\w+/gi, '')
+        .replace(/\bCHARSET\s+\w+/gi, '')
+        .replace(/\bCOLLATE\s+\w+/gi, '')
+        .replace(/\bUNSIGNED\b/gi, '')
+        .replace(/\bON\s+UPDATE\s+CURRENT_TIMESTAMP(\(\))?/gi, '')
+        .replace(/\bENUM\s*\([^)]*\)/gi, 'TEXT')
+        .replace(/\bSET\s*\([^)]*\)/gi, 'TEXT');
+    });
+    // COMMENT '...'
+    sql = sql.replace(/\bCOMMENT\s+'(?:[^']|'')*'/gi, '');
+    // AUTO_INCREMENT na stolpcu -> INTEGER PRIMARY KEY AUTOINCREMENT
+    const ai = /(`[^`]+`|\w+)\s+(?:BIG|SMALL|TINY|MEDIUM)?INT(?:EGER)?(?:\(\d+\))?[^,()]*?\bAUTO_INCREMENT\b[^,()]*/i.exec(sql);
+    if (ai) {
+      const col = ai[1];
+      sql = sql.replace(ai[0], col + ' INTEGER PRIMARY KEY AUTOINCREMENT');
+      const colRe = col.replace(/[`]/g, '`?');
+      sql = sql.replace(new RegExp(',\\s*PRIMARY\\s+KEY\\s*\\(\\s*`?' + colRe.replace(/`\?/g, '') + '`?\\s*\\)', 'i'), '');
+    }
+    // vrstice KEY / INDEX znotraj CREATE TABLE odstranimo (peskovnik jih ne potrebuje)
+    sql = sql.replace(/,\s*(?:UNIQUE\s+)?(?:KEY|INDEX)\s+\w*\s*\([^)]*\)/gi, '');
+    // vsakemu stolpcu dodamo MySQL-ovska pravila (velike/male črke, dolžina, tip)
+    const open = sql.indexOf('(');
+    const close = open >= 0 ? matchParen(sql, open) : -1;
+    if (open >= 0 && close > open) {
+      const defs = splitTopLevel(sql.slice(open + 1, close)).map(function (d) {
+        const m = /^\s*(`[^`]+`|"[^"]+"|\w+)\s+(\w+(?:\s*\([^)]*\))?)/.exec(d);
+        if (!m || /^(PRIMARY|FOREIGN|UNIQUE|KEY|INDEX|CONSTRAINT|CHECK)$/i.test(m[1])) return d;
+        return d + columnExtras(m[1].replace(/^[`"]|[`"]$/g, ''), m[2], d);
+      });
+      sql = sql.slice(0, open + 1) + defs.join(',') + sql.slice(close);
+    }
+    return sql;
+  }
+
+  function splitTopLevel(s) {
+    const out = [];
+    let depth = 0, inStr = false, start = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === "'") inStr = !inStr;
+      if (inStr) continue;
+      if (c === '(') depth++;
+      else if (c === ')') depth--;
+      else if (c === ',' && depth === 0) { out.push(s.slice(start, i)); start = i + 1; }
+    }
+    out.push(s.slice(start));
+    return out;
+  }
+
+  // dodatna pravila stolpca, da se SQLite obnaša kot MySQL (strict mode)
+  function columnExtras(name, type, def) {
+    const qn = '"' + name.replace(/"/g, '""') + '"';
+    const t = type.toUpperCase();
+    let x = '';
+    let m;
+    if ((m = /^(?:VAR)?CHAR\s*\(\s*(\d+)\s*\)/.exec(t))) {
+      if (!/COLLATE/i.test(def)) x += ' COLLATE NOCASE';
+      x += ' CONSTRAINT "__len_' + name + '" CHECK (length(' + qn + ') <= ' + m[1] + ')';
+    } else if (/^(?:TINY|MEDIUM|LONG)?TEXT|^CHAR|^VARCHAR/.test(t)) {
+      if (!/COLLATE/i.test(def)) x += ' COLLATE NOCASE';
+    } else if (/^(?:TINY|SMALL|MEDIUM|BIG)?INT(?:EGER)?\b|^BOOL/.test(t) && !/AUTOINCREMENT/i.test(def)) {
+      x += ' CONSTRAINT "__int_' + name + '" CHECK (' + qn + " IS NULL OR typeof(" + qn + ") = 'integer')";
+    } else if (/^(?:DEC|DECIMAL|NUMERIC|FLOAT|DOUBLE|REAL)\b/.test(t)) {
+      x += ' CONSTRAINT "__num_' + name + '" CHECK (' + qn + " IS NULL OR typeof(" + qn + ") IN ('integer','real'))";
+    }
+    return x;
+  }
+
+  // ONLY_FULL_GROUP_BY (privzeto v MySQL 8): nezdruženi stolpci v SELECT seznamu
+  const AGG = /\b(COUNT|SUM|AVG|MIN|MAX|GROUP_CONCAT|STD|STDDEV|VARIANCE)\s*\(/i;
+  function maskSql(s) {
+    let out = '', depth = 0, inStr = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === "'") { inStr = !inStr; out += ' '; continue; }
+      if (inStr) { out += ' '; continue; }
+      if (c === '(') { depth++; out += depth === 1 ? '(' : ' '; continue; }
+      if (c === ')') { depth--; out += depth === 0 ? ')' : ' '; continue; }
+      out += depth > 0 ? ' ' : c;
+    }
+    return out;
+  }
+  function clauseRange(masked, kw, after) {
+    const re = new RegExp('\\b' + kw + '\\b', 'i');
+    const m = re.exec(masked.slice(after));
+    return m ? after + m.index : -1;
+  }
+  function groupByError(sql, dbName, columnsOf) {
+    if (!/^\s*SELECT\b/i.test(sql)) return null;
+    const masked = maskSql(sql);
+    if (/\b(UNION|INTERSECT|EXCEPT)\b/i.test(masked)) return null;
+    const fromIdx = clauseRange(masked, 'FROM', 0);
+    if (fromIdx < 0) return null;
+    const ends = ['WHERE', 'GROUP\\s+BY', 'HAVING', 'ORDER\\s+BY', 'LIMIT'];
+    const nextAfter = function (pos) {
+      let best = sql.length;
+      ends.forEach(function (k) { const i = clauseRange(masked, k, pos); if (i >= 0 && i < best) best = i; });
+      return best;
+    };
+    const selStart = masked.search(/\bSELECT\b/i) + 6;
+    const selText = sql.slice(selStart, fromIdx).replace(/^\s*(DISTINCT|ALL)\b/i, '');
+    const items = splitTopLevel(selText).map(function (s) { return s.trim(); });
+    const fromEnd = nextAfter(fromIdx + 4);
+    const fromText = sql.slice(fromIdx + 4, fromEnd);
+    // tabele in vzdevki iz FROM
+    const tables = [];
+    maskSql(fromText).split(/,|\b(?:NATURAL\s+|INNER\s+|CROSS\s+|LEFT\s+(?:OUTER\s+)?|RIGHT\s+(?:OUTER\s+)?)?JOIN\b/i).forEach(function (part) {
+      const m = /^\s*`?(\w+)`?(?:\s+(?:AS\s+)?(?!ON\b|USING\b)`?(\w+)`?)?/i.exec(part);
+      if (m) tables.push({ name: m[1], alias: (m[2] || m[1]).toLowerCase() });
+    });
+    const resolve = function (prefix, col) {
+      if (prefix) {
+        const t = tables.find(function (x) { return x.alias === prefix.toLowerCase(); });
+        return t ? t.name : prefix;
+      }
+      const t = tables.find(function (x) { return columnsOf(x.name).indexOf(col.toLowerCase()) >= 0; });
+      return t ? t.name : null;
+    };
+    const bare = function (item) {
+      let s = item.trim();
+      const a = /^(\S+?)\s+(?:AS\s+)?`?\w+`?$/i.exec(s); // odstrani vzdevek
+      if (a) s = a[1];
+      const m = /^`?(\w+)`?(?:\.`?(\w+)`?)?$/.exec(s);
+      if (!m || /^(NULL|TRUE|FALSE|\d+)$/i.test(m[1])) return null;
+      return m[2] ? { prefix: m[1], col: m[2] } : { prefix: null, col: m[1] };
+    };
+    const name = function (b) {
+      const t = resolve(b.prefix, b.col);
+      return "'" + dbName + '.' + (t || b.prefix || '?') + '.' + b.col + "'";
+    };
+    const gIdx = clauseRange(masked, 'GROUP\\s+BY', fromIdx);
+    if (gIdx >= 0) {
+      const gEnd = (function () { let best = sql.length; ['HAVING', 'ORDER\\s+BY', 'LIMIT'].forEach(function (k) { const i = clauseRange(masked, k, gIdx + 5); if (i >= 0 && i < best) best = i; }); return best; })();
+      const gItems = splitTopLevel(sql.slice(gIdx, gEnd).replace(/^GROUP\s+BY/i, '')).map(function (s) { return s.trim(); });
+      const gCols = [];
+      let lenient = false;
+      gItems.forEach(function (g) {
+        if (/^\d+$/.test(g)) { const it = items[parseInt(g, 10) - 1]; const b = it && bare(it); if (b) gCols.push(b.col.toLowerCase()); return; }
+        const b = bare(g);
+        if (!b) { lenient = true; return; }
+        gCols.push(b.col.toLowerCase());
+        // stolpec je primarni ključ -> ostali stolpci te tabele so funkcijsko odvisni
+        const t = resolve(b.prefix, b.col);
+        if (t && columnsOf(t, true).indexOf(b.col.toLowerCase()) >= 0) lenient = true;
+      });
+      if (lenient) return null;
+      const aliases = items.map(function (it) { const m = /\s(?:AS\s+)?`?(\w+)`?\s*$/i.exec(it); return m ? m[1].toLowerCase() : null; });
+      for (let i = 0; i < items.length; i++) {
+        if (AGG.test(items[i])) continue;
+        const b = bare(items[i]);
+        if (!b) continue;
+        if (gCols.indexOf(b.col.toLowerCase()) >= 0) continue;
+        if (aliases[i] && gCols.indexOf(aliases[i]) >= 0) continue;
+        return 'Expression #' + (i + 1) + ' of SELECT list is not in GROUP BY clause and contains nonaggregated column ' + name(b) +
+          ' which is not functionally dependent on columns in GROUP BY clause; this is incompatible with sql_mode=only_full_group_by';
+      }
+      return null;
+    }
+    if (!items.some(function (it) { return AGG.test(it); })) return null;
+    for (let i = 0; i < items.length; i++) {
+      if (AGG.test(items[i])) continue;
+      const b = bare(items[i]);
+      if (b) return 'In aggregated query without GROUP BY, expression #' + (i + 1) + ' of SELECT list contains nonaggregated column ' + name(b) + '; this is incompatible with sql_mode=only_full_group_by';
+    }
+    return null;
+  }
+
+  /* ---------- jedro ---------- */
+  function createEngine(SQL, baselineSql) {
+    let dbs = new Map();
+    let cur = null;
+    let txSnap = null;
+    let baseline = baselineSql;
+    const undoStack = [];
+    let dirty = false;
+
+    function initDb(db) {
+      registerFunctions(db);
+      db.exec('PRAGMA foreign_keys = ON;');
+      return db;
+    }
+    function newDb(data) { return initDb(data ? new SQL.Database(data) : new SQL.Database()); }
+    function exportDb(db) {
+      const data = db.export();
+      initDb(db); // export() po potrebi ponastavi funkcije in PRAGMA
+      return data;
+    }
+    function snapshot() {
+      const o = { cur: cur, dbs: {}, dirty: dirty };
+      dbs.forEach(function (db, name) { o.dbs[name] = exportDb(db); });
+      return o;
+    }
+    function restore(snap) {
+      dbs.forEach(function (db) { try { db.close(); } catch (e) { /* ignore */ } });
+      dbs = new Map();
+      Object.keys(snap.dbs).forEach(function (name) { dbs.set(name, newDb(snap.dbs[name])); });
+      cur = snap.cur;
+      dirty = snap.dirty;
+    }
+
+    function curDb() {
+      if (!cur || !dbs.has(cur)) throw new Error('No database selected');
+      return dbs.get(cur);
+    }
+    function q(name) { return '"' + String(name).replace(/"/g, '""') + '"'; }
+    function ident(s) { return s.replace(/^`|`$/g, ''); }
+
+    function tableExists(db, t) {
+      return db.exec("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND lower(name)=lower('" + t.replace(/'/g, "''") + "')").length > 0;
+    }
+    function tableInfo(db, t) {
+      const r = db.exec('PRAGMA table_info(' + q(t) + ')');
+      if (!r.length) throw new Error("Tabela '" + t + "' ne obstaja.");
+      return r[0].values.map(function (v) { return { cid: v[0], name: v[1], type: v[2], notnull: v[3], dflt: v[4], pk: v[5] }; });
+    }
+
+    function rebuildPrimaryKey(db, t, pkCols) {
+      const info = tableInfo(db, t);
+      const existing = info.filter(function (c) { return c.pk > 0; });
+      if (pkCols.length && existing.length) throw new Error('Multiple primary key defined');
+      if (!pkCols.length && !existing.length) throw new Error("Can't DROP 'PRIMARY'; check that column/key exists");
+      const names = info.map(function (c) { return c.name.toLowerCase(); });
+      pkCols.forEach(function (c) { if (names.indexOf(c.toLowerCase()) < 0) throw new Error("Key column '" + c + "' doesn't exist in table"); });
+      const row = db.exec("SELECT name, sql FROM sqlite_master WHERE type='table' AND lower(name)=lower('" + t.replace(/'/g, "''") + "')");
+      const realName = row[0].values[0][0];
+      let def = row[0].values[0][1];
+      const open = def.indexOf('(');
+      const close = matchParen(def, open);
+      let parts = splitTopLevel(def.slice(open + 1, close));
+      if (pkCols.length) {
+        // MySQL: stolpci primarnega ključa postanejo NOT NULL
+        parts = parts.map(function (d) {
+          const m = /^\s*(`[^`]+`|"[^"]+"|\w+)/.exec(d);
+          const nm = m ? m[1].replace(/^[`"]|[`"]$/g, '').toLowerCase() : '';
+          return pkCols.some(function (c) { return c.toLowerCase() === nm; }) && !/NOT\s+NULL/i.test(d) ? d.replace(/\s+NULL\b(?!\s*\))/i, '').replace(/^(\s*\S+\s+\S+)/, '$1 NOT NULL') : d;
+        });
+        parts.push(' PRIMARY KEY (' + pkCols.map(q).join(', ') + ')');
+      } else {
+        parts = parts.filter(function (d) { return !/^\s*(CONSTRAINT\s+\S+\s+)?PRIMARY\s+KEY\s*\(/i.test(d); })
+          .map(function (d) { return d.replace(/\bPRIMARY\s+KEY\b(\s+AUTOINCREMENT)?/i, ''); });
+      }
+      const newDef = 'CREATE TABLE "__new_tbl" (' + parts.join(',') + ')';
+      const idx = db.exec("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='" + realName.replace(/'/g, "''") + "' AND sql IS NOT NULL");
+      const views = db.exec("SELECT name, sql FROM sqlite_master WHERE type='view'");
+      db.exec('PRAGMA foreign_keys = OFF;');
+      try {
+        if (views.length) views[0].values.forEach(function (v) { db.exec('DROP VIEW ' + q(v[0]) + ';'); });
+        db.exec(newDef + ';');
+        db.exec('INSERT INTO "__new_tbl" SELECT * FROM ' + q(realName) + ';');
+        db.exec('DROP TABLE ' + q(realName) + ';');
+        db.exec('ALTER TABLE "__new_tbl" RENAME TO ' + q(realName) + ';');
+        if (idx.length) idx[0].values.forEach(function (v) { db.exec(v[0]); });
+        if (views.length) views[0].values.forEach(function (v) { db.exec(v[1]); });
+      } finally {
+        db.exec('PRAGMA foreign_keys = ON;');
+      }
+    }
+
+    function msg(text, affected, kind) { return { type: 'msg', text: text, affected: affected, kind: kind || 'other' }; }
+
+    function execOne(raw) {
+      let m;
+      const s = raw.trim();
+
+      /* --- baze podatkov --- */
+      if ((m = /^CREATE\s+(?:DATABASE|SCHEMA)\s+(IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?/i.exec(s))) {
+        const name = m[2];
+        if (dbs.has(name)) {
+          if (m[1]) return msg("Baza '" + name + "' že obstaja (preskočeno).", 0);
+          throw new Error("Can't create database '" + name + "'; database exists");
+        }
+        dbs.set(name, newDb());
+        dirty = true;
+        return msg("Baza '" + name + "' ustvarjena. Za delo v njej uporabi: USE " + name + ';', 1);
+      }
+      if ((m = /^DROP\s+(?:DATABASE|SCHEMA)\s+(IF\s+EXISTS\s+)?`?(\w+)`?/i.exec(s))) {
+        const name = m[2];
+        if (!dbs.has(name)) {
+          if (m[1]) return msg("Baze '" + name + "' ni (preskočeno).", 0);
+          throw new Error("Can't drop database '" + name + "'; database doesn't exist");
+        }
+        try { dbs.get(name).close(); } catch (e) { /* ignore */ }
+        dbs.delete(name);
+        if (cur === name) cur = null;
+        dirty = true;
+        return msg("Baza '" + name + "' izbrisana.", 1);
+      }
+      if ((m = /^USE\s+`?(\w+)`?/i.exec(s))) {
+        if (!dbs.has(m[1])) throw new Error("Unknown database '" + m[1] + "'");
+        cur = m[1];
+        return msg("Aktivna baza: " + cur, 0);
+      }
+      if (/^SHOW\s+(?:DATABASES|SCHEMAS)\b/i.test(s)) {
+        return { type: 'rows', columns: ['Database'], values: Array.from(dbs.keys()).sort().map(function (n) { return [n]; }) };
+      }
+      if ((m = /^SHOW\s+(?:FULL\s+)?TABLES(?:\s+(?:FROM|IN)\s+`?(\w+)`?)?/i.exec(s))) {
+        const db = m[1] ? dbs.get(m[1]) : curDb();
+        if (!db) throw new Error("Unknown database '" + m[1] + "'");
+        const r = db.exec("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name");
+        return { type: 'rows', columns: ['Tables_in_' + (m[1] || cur)], values: r.length ? r[0].values : [] };
+      }
+      if ((m = /^(?:SHOW\s+(?:FULL\s+)?(?:COLUMNS|FIELDS)\s+(?:FROM|IN)|DESCRIBE|DESC|EXPLAIN)\s+`?(\w+)`?\s*$/i.exec(s))) {
+        const db = curDb();
+        let info;
+        try { info = tableInfo(db, m[1]); } catch (e) { throw new Error("Table '" + cur + '.' + m[1] + "' doesn't exist"); }
+        const fk = db.exec('PRAGMA foreign_key_list(' + q(m[1]) + ')');
+        const fkCols = fk.length ? fk[0].values.map(function (v) { return String(v[3]).toLowerCase(); }) : [];
+        const sqlRow = db.exec("SELECT sql FROM sqlite_master WHERE lower(name)=lower('" + m[1].replace(/'/g, "''") + "')");
+        const createSql = sqlRow.length ? String(sqlRow[0].values[0][0] || '') : '';
+        const mysqlType = function (t) { t = String(t || '').toLowerCase(); return t === 'integer' ? 'int' : t.replace(/\s+/g, ''); };
+        return {
+          type: 'rows', columns: ['Field', 'Type', 'Null', 'Key', 'Default', 'Extra'],
+          values: info.map(function (c) {
+            const ai = c.pk && new RegExp('"?' + c.name + '"?\\s+INTEGER\\s+PRIMARY\\s+KEY\\s+AUTOINCREMENT', 'i').test(createSql);
+            const d = c.dflt === null || /^NULL$/i.test(String(c.dflt)) ? null : String(c.dflt).replace(/^'|'$/g, '');
+            return [c.name, ai ? 'int' : mysqlType(c.type), (c.notnull || c.pk) ? 'NO' : 'YES', c.pk ? 'PRI' : (fkCols.indexOf(c.name.toLowerCase()) >= 0 ? 'MUL' : ''), d, ai ? 'auto_increment' : ''];
+          })
+        };
+      }
+      if ((m = /^SHOW\s+CREATE\s+(?:TABLE|VIEW)\s+`?(\w+)`?/i.exec(s))) {
+        const r = curDb().exec("SELECT name, sql FROM sqlite_master WHERE lower(name)=lower('" + m[1] + "') AND type IN ('table','view')");
+        if (!r.length) throw new Error("Table '" + m[1] + "' doesn't exist");
+        return { type: 'rows', columns: ['Name', 'Create'], values: r[0].values };
+      }
+
+      /* --- uporabniki in pravice (simulirano) --- */
+      if (/^(?:CREATE|DROP|ALTER)\s+USER\b/i.test(s)) return msg('Simulirano: peskovnik nima uporabnikov, stavek je sprejet brez učinka.', 0);
+      if (/^(?:GRANT|REVOKE)\b/i.test(s)) return msg('Simulirano: peskovnik ne preverja pravic, stavek je sprejet brez učinka.', 0);
+      if (/^FLUSH\b/i.test(s)) return msg('Simulirano (FLUSH).', 0);
+      if (/^SET\s+(?:@@)?(?:autocommit|foreign_key_checks|names|sql_mode)\b/i.test(s)) {
+        if ((m = /^SET\s+(?:@@)?foreign_key_checks\s*=\s*(0|1|ON|OFF)/i.exec(s))) {
+          const on = /^(1|ON)$/i.test(m[1]);
+          dbs.forEach(function (db) { db.exec('PRAGMA foreign_keys = ' + (on ? 'ON' : 'OFF') + ';'); });
+          return msg('foreign_key_checks = ' + (on ? 1 : 0), 0);
+        }
+        return msg('Sprejeto (SET).', 0);
+      }
+
+      /* --- transakcije --- */
+      if (/^(?:START\s+TRANSACTION|BEGIN(?:\s+WORK)?)\b/i.test(s)) {
+        txSnap = snapshot();
+        return msg('Transakcija se je začela. COMMIT jo potrdi, ROLLBACK razveljavi spremembe.', 0);
+      }
+      if (/^COMMIT\b/i.test(s)) { txSnap = null; return msg('Spremembe potrjene (COMMIT).', 0); }
+      if (/^ROLLBACK\b/i.test(s)) {
+        if (!txSnap) return msg('Ni odprte transakcije, ROLLBACK nima učinka (kot v MySQL z autocommit).', 0);
+        restore(txSnap); txSnap = null;
+        return msg('Spremembe razveljavljene (ROLLBACK).', 0);
+      }
+
+      /* --- DDL, ki ga SQLite ne pozna --- */
+      if ((m = /^TRUNCATE\s+(?:TABLE\s+)?`?(\w+)`?/i.exec(s))) {
+        const db = curDb();
+        db.exec('DELETE FROM ' + q(m[1]) + ';');
+        dirty = true;
+        return msg('Tabela izpraznjena.', db.getRowsModified());
+      }
+      if ((m = /^ALTER\s+TABLE\s+`?(\w+)`?\s+(.*)$/is.exec(s))) {
+        const t = m[1], act = m[2].trim();
+        let a;
+        if ((a = /^ADD\s+(?:CONSTRAINT\s+`?\w+`?\s+)?PRIMARY\s+KEY\s*\(([^)]*)\)/i.exec(act))) {
+          rebuildPrimaryKey(curDb(), t, a[1].split(',').map(function (x) { return ident(x.trim().replace(/\(\d+\)$/, '')); }));
+          dirty = true;
+          return msg('Primarni ključ dodan.', 0);
+        }
+        if (/^DROP\s+PRIMARY\s+KEY/i.test(act)) {
+          rebuildPrimaryKey(curDb(), t, []);
+          dirty = true;
+          return msg('Primarni ključ odstranjen.', 0);
+        }
+        if (/^ADD\s+(?:CONSTRAINT\s+`?\w+`?\s+)?FOREIGN\s+KEY/i.test(act)) {
+          return msg('Opozorilo: SQLite ne podpira dodajanja tujih ključev z ALTER TABLE; stavek je preskočen. Tuje ključe določi že pri CREATE TABLE.', 0);
+        }
+        if ((a = /^ADD\s+(UNIQUE\s+)?(?:INDEX|KEY)\s+`?(\w*)`?\s*\(([^)]*)\)/i.exec(act))) {
+          const nm = a[2] || ('idx_' + t + '_' + Date.now() % 10000);
+          curDb().exec('CREATE ' + (a[1] ? 'UNIQUE ' : '') + 'INDEX ' + q(nm) + ' ON ' + q(t) + ' (' + a[3] + ');');
+          dirty = true;
+          return msg('Indeks ustvarjen.', 0);
+        }
+        if (/^(?:MODIFY|CHANGE)\b/i.test(act)) {
+          return msg('Opozorilo: SQLite ne podpira ALTER TABLE MODIFY/CHANGE; stavek je preskočen. Tabelo lahko ustvariš znova.', 0);
+        }
+        if ((a = /^ADD\s+(?:COLUMN\s+)?(`[^`]+`|\w+)\s+(\w+)(\([^)]*\))?(.*)$/is.exec(act)) && !/^(?:PRIMARY|FOREIGN|UNIQUE|KEY|INDEX|CONSTRAINT)$/i.test(a[1])) {
+          let rest = a[4];
+          if (/NOT\s+NULL/i.test(rest) && !/DEFAULT/i.test(rest)) {
+            rest += /INT|DEC|NUM|FLOAT|DOUBLE|REAL|BOOL/i.test(a[2]) ? ' DEFAULT 0' : " DEFAULT ''";
+          }
+          const db = curDb();
+          db.exec('ALTER TABLE ' + q(t) + ' ADD COLUMN ' + a[1] + ' ' + a[2] + (a[3] || '') + rest + columnExtras(a[1].replace(/^`|`$/g, ''), a[2] + (a[3] || ''), rest) + ';');
+          dirty = true;
+          return msg('Stolpec dodan.', 0);
+        }
+        // ostalo (RENAME, DROP COLUMN ...) neposredno
+        const db = curDb();
+        db.exec('ALTER TABLE ' + q(t) + ' ' + translateCommon(act) + ';');
+        dirty = true;
+        return msg('Tabela spremenjena.', 0);
+      }
+      if ((m = /^DROP\s+INDEX\s+(IF\s+EXISTS\s+)?`?(\w+)`?\s+ON\s+`?\w+`?/i.exec(s))) {
+        curDb().exec('DROP INDEX ' + (m[1] ? 'IF EXISTS ' : '') + q(m[2]) + ';');
+        dirty = true;
+        return msg('Indeks izbrisan.', 0);
+      }
+
+      /* --- običajni stavki --- */
+      let sql = s;
+      if (/^CREATE\s+(?:TEMPORARY\s+)?TABLE\b/i.test(s)) sql = translateCreateTable(translateCommon(s));
+      else sql = translateCommon(s);
+      const db = curDb();
+      const isQuery = /^(?:SELECT|WITH|VALUES|PRAGMA|EXPLAIN)\b/i.test(s) || /^\(\s*SELECT\b/i.test(s);
+      if (isQuery) {
+        // najprej preverimo sintakso in imena (kot MySQL), nato ONLY_FULL_GROUP_BY
+        let cols = [];
+        const stmt = db.prepare(sql);
+        cols = stmt.getColumnNames();
+        stmt.free();
+        const gErr = groupByError(s, cur, function (t, pkOnly) {
+          try { return tableInfo(db, t).filter(function (c) { return !pkOnly || c.pk; }).map(function (c) { return c.name.toLowerCase(); }); } catch (e) { return []; }
+        });
+        if (gErr) throw new Error(gErr);
+        const fix = function (c) { return String(c).replace(/\*1\.0\//g, '/').replace(/\/ \/\*div\*\//g, 'DIV').replace(/ OR\/\*pipe\*\/ /g, '||'); };
+        const res = db.exec(sql);
+        if (!res.length) return { type: 'rows', columns: cols.map(fix), values: [] };
+        const last = res[res.length - 1];
+        return { type: 'rows', columns: last.columns.map(fix), values: last.values };
+      }
+      db.exec(sql);
+      const changed = db.getRowsModified();
+      if (/^(?:INSERT|REPLACE|UPDATE|DELETE)\b/i.test(s)) {
+        dirty = true;
+        const verb = /^(?:INSERT|REPLACE)/i.test(s) ? 'vstavljenih' : /^UPDATE/i.test(s) ? 'posodobljenih' : 'izbrisanih';
+        return msg('Uspešno. Število ' + verb + ' vrstic: ' + changed + '.', changed, 'dml');
+      }
+      dirty = true;
+      if (/^CREATE\s+TABLE/i.test(s)) return msg('Tabela ustvarjena.', 0);
+      if (/^CREATE\s+(?:UNIQUE\s+)?INDEX/i.test(s)) return msg('Indeks ustvarjen.', 0);
+      if (/^CREATE\s+(?:OR\s+REPLACE\s+)?VIEW/i.test(s)) return msg('Pogled ustvarjen.', 0);
+      if (/^DROP\s+TABLE/i.test(s)) return msg('Tabela izbrisana.', 0);
+      if (/^DROP\s+VIEW/i.test(s)) return msg('Pogled izbrisan.', 0);
+      return msg('Uspešno.', changed);
+    }
+
+    function runScript(text, opts) {
+      opts = opts || {};
+      const before = snapshot();
+      const txBefore = txSnap;
+      const stmts = splitStatements(text);
+      const results = [];
+      let failed = false;
+      for (let i = 0; i < stmts.length; i++) {
+        try {
+          results.push({ sql: stmts[i], result: execOne(stmts[i]) });
+        } catch (e) {
+          results.push({ sql: stmts[i], error: String(e && e.message ? e.message : e).replace(/^Error:\s*/, '') });
+          failed = true;
+          break;
+        }
+      }
+      if (failed) {
+        // vse ali nič: napaka razveljavi vse spremembe tega zagona
+        restore(before);
+        txSnap = txBefore;
+      } else if (!opts.noUndo && results.some(function (r) { return r.result && r.result.type === 'msg'; })) {
+        // Razveljavi beleži le zagone, ki so kaj spremenili (ne zgolj SELECT)
+        undoStack.push(before);
+        if (undoStack.length > 30) undoStack.shift();
+      }
+      return results;
+    }
+
+    function reset(opts) {
+      if (!(opts && opts.noUndo)) {
+        undoStack.push(snapshot());
+        if (undoStack.length > 30) undoStack.shift();
+      }
+      dbs.forEach(function (db) { try { db.close(); } catch (e) { /* ignore */ } });
+      dbs = new Map();
+      cur = null;
+      txSnap = null;
+      const res = runScript(baseline, { noUndo: true });
+      const err = res.filter(function (r) { return r.error; })[0];
+      dirty = false;
+      if (err) throw new Error('Napaka v izhodiščni skripti: ' + err.error + '\n' + err.sql);
+    }
+
+    function undo() {
+      if (!undoStack.length) return false;
+      restore(undoStack.pop());
+      txSnap = null;
+      return true;
+    }
+
+    function setBaseline(sqlText) { baseline = sqlText; }
+
+    function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+    function unb64(str) { const s = atob(str); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+    function saveState() {
+      const snap = snapshot();
+      const o = { cur: snap.cur, dirty: snap.dirty, dbs: {} };
+      Object.keys(snap.dbs).forEach(function (n) { o.dbs[n] = b64(snap.dbs[n]); });
+      return JSON.stringify(o);
+    }
+    function loadState(str) {
+      const o = JSON.parse(str);
+      const snap = { cur: o.cur, dirty: o.dirty, dbs: {} };
+      Object.keys(o.dbs).forEach(function (n) { snap.dbs[n] = unb64(o.dbs[n]); });
+      restore(snap);
+    }
+
+    function schema() {
+      if (!cur || !dbs.has(cur)) return [];
+      const db = dbs.get(cur);
+      const r = db.exec("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY type DESC, name");
+      if (!r.length) return [];
+      return r[0].values.map(function (v) {
+        let cols = [];
+        try { cols = tableInfo(db, v[0]); } catch (e) { /* pogled s pokvarjenim sklicem */ }
+        const fk = db.exec('PRAGMA foreign_key_list(' + q(v[0]) + ')');
+        const fkCols = {};
+        if (fk.length) fk[0].values.forEach(function (f) { fkCols[f[3]] = f[2] + '.' + f[4]; });
+        return {
+          name: v[0], kind: v[1],
+          cols: cols.map(function (c) { return { name: c.name, type: c.type, pk: c.pk > 0, notnull: !!c.notnull, fk: fkCols[c.name] || null }; })
+        };
+      });
+    }
+
+    return {
+      runScript: runScript, reset: reset, undo: undo, setBaseline: setBaseline, schema: schema, saveState: saveState, loadState: loadState,
+      databases: function () { return Array.from(dbs.keys()).sort(); },
+      current: function () { return cur; },
+      use: function (name) { if (dbs.has(name)) cur = name; },
+      canUndo: function () { return undoStack.length > 0; },
+      inTransaction: function () { return !!txSnap; },
+      isDirty: function () { return dirty; }
+    };
+  }
+
+  const api = { createEngine: createEngine, splitStatements: splitStatements, rewriteQuantified: rewriteQuantified, firstSemicolon: firstSemicolon };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.SQLSandbox = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+const SEED = "CREATE DATABASE trgovina;\nUSE trgovina;\nCREATE TABLE agent (\n  id int NOT NULL,\n  ime varchar(20) DEFAULT NULL,\n  priimek varchar(20) DEFAULT NULL,\n  mesto varchar(20) DEFAULT NULL,\n  marza decimal(10,0) DEFAULT NULL,\n  PRIMARY KEY (id)\n);\nCREATE TABLE izdelek (\n  id int NOT NULL,\n  ime varchar(20) DEFAULT NULL,\n  zaloga decimal(10,0) DEFAULT NULL,\n  cena decimal(10,0) DEFAULT NULL,\n  PRIMARY KEY (id)\n);\nCREATE TABLE stranka (\n  id int NOT NULL,\n  ime varchar(20) DEFAULT NULL,\n  priimek varchar(20) DEFAULT NULL,\n  mesto varchar(20) DEFAULT NULL,\n  popust decimal(10,0) DEFAULT NULL,\n  PRIMARY KEY (id)\n);\nCREATE TABLE narocilo (\n  id int NOT NULL,\n  stranka_id int NOT NULL,\n  agent_id int NOT NULL,\n  izdelek_id int NOT NULL,\n  datum date DEFAULT NULL,\n  kolicina decimal(10,0) DEFAULT NULL,\n  PRIMARY KEY (id),\n  CONSTRAINT FK_NAROCILO_RELATIONS_AGENT FOREIGN KEY (agent_id) REFERENCES agent (id),\n  CONSTRAINT FK_NAROCILO_RELATIONS_IZDELEK FOREIGN KEY (izdelek_id) REFERENCES izdelek (id),\n  CONSTRAINT FK_NAROCILO_RELATIONS_STRANKA FOREIGN KEY (stranka_id) REFERENCES stranka (id)\n);\nINSERT INTO agent VALUES\n  (1, 'Janko', 'Kos', 'Ptuj', 5),\n  (2, 'Peter', 'Jelenc', 'Ljubljana', 3),\n  (3, 'Jure', 'Petrih', 'Nova Gorica', 5),\n  (4, 'Petra', 'Milič', 'Murska Sobota', 10),\n  (5, 'Marjan', 'Petelin', 'Kranj', 7),\n  (6, 'Tadej', 'Tadej', 'Trbovlje', 5),\n  (7, 'Rok', 'Piškur', 'Kranj', 6);\nINSERT INTO izdelek VALUES\n  (1, 'I-cbs', 5, 10),\n  (2, 'A-prt', 0, 100),\n  (3, 'D-mrs', 23, 120),\n  (4, 'P-bps', 554, 5),\n  (5, 'A-mrs', 52, 35),\n  (6, 'X-cbx', 6, 20),\n  (7, 'X-4uc', 56, 20),\n  (8, 'I-emr', 34, 200),\n  (9, 'Z-ttd', 3, 1000);\nINSERT INTO stranka VALUES\n  (1, 'Marko', 'Novak', 'Celje', 0),\n  (2, 'Janez', 'Mučibabič', 'Ljubljana', 0),\n  (3, 'Miha', 'Mučibabič', 'Maribor', 5),\n  (4, 'Luka', 'Novak', 'Kranj', 0),\n  (5, 'Franc', 'Urban', 'Ljubljana', 2),\n  (6, 'Ana', 'Jelinc', 'Kranj', 10),\n  (7, 'Stane', 'Novak', 'Koper', 0),\n  (8, 'Marko', 'Polh', 'Novo mesto', 0),\n  (9, 'Marija', 'Vednik', 'Nova Gorica', 15),\n  (10, 'Maja', 'Mučibabič', 'Ljubljana', 10);\nINSERT INTO narocilo VALUES\n  (1, 3, 4, 5, '2006-10-07', 4),\n  (2, 6, 3, 2, '2006-03-17', 7),\n  (3, 8, 2, 8, '2007-12-28', 1),\n  (4, 3, 1, 9, '2003-10-21', 10),\n  (5, 6, 2, 3, '2004-05-13', 6),\n  (6, 8, 2, 4, '2008-02-02', 120),\n  (7, 7, 6, 5, '2008-07-01', 4),\n  (8, 3, 7, 2, '2008-01-19', 12),\n  (9, 2, 7, 1, '2009-11-07', 5),\n  (10, 9, 3, 1, '1998-01-11', 2),\n  (11, 2, 4, 2, '2004-05-04', 24),\n  (12, 6, 5, 8, '2004-08-30', 4);\n";
+(function () {
+  const $ = id => document.getElementById(id);
+  const q = $('q');
+  let engine = null;
+  const MAXROWS = 10;
+
+  const SOURCES = [
+    'sql-asm.js', // lokalna kopija (deluje brez interneta), sicer CDN
+    'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-asm.js',
+    'https://cdn.jsdelivr.net/npm/sql.js@1.8.0/dist/sql-asm.js',
+    'https://unpkg.com/sql.js@1.8.0/dist/sql-asm.js'
+  ];
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Ne morem naložiti ' + src)); document.head.appendChild(s); });
+  }
+  async function loadSql() {
+    let last;
+    for (const src of SOURCES) { try { await loadScript(src); return await initSqlJs(); } catch (e) { last = e; } }
+    throw last;
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // SQLite napake prevedemo v obliko, ki jo vrača MySQL
+  function mysqlError(m, stmt) {
+    const db = engine.current();
+    let x;
+    if ((x = /^no such table: (?:\w+\.)?(\w+)/.exec(m))) return "Table '" + db + '.' + x[1] + "' doesn't exist";
+    if ((x = /^no such column: (.+)$/.exec(m))) return "Unknown column '" + x[1] + "' in 'field list'";
+    if ((x = /^UNIQUE constraint failed: (\w+)\.(\w+)/.exec(m))) return "Duplicate entry for key '" + x[1] + ".PRIMARY'";
+    if (/^FOREIGN KEY constraint failed/.test(m)) return 'Cannot add or update a child row / delete a parent row: a foreign key constraint fails';
+    if ((x = /^NOT NULL constraint failed: \w+\.(\w+)/.exec(m))) return "Column '" + x[1] + "' cannot be null";
+    if ((x = /^near "([^"]*)": syntax error/.exec(m))) {
+      // MySQL izpiše preostanek stavka od mesta napake naprej in številko vrstice
+      let near = x[1], line = 1;
+      const idx = stmt ? stmt.indexOf(x[1]) : -1;
+      if (idx >= 0) { near = stmt.slice(idx).replace(/\s*;\s*$/, ''); line = stmt.slice(0, idx).split('\n').length; }
+      return "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '" + near + "' at line " + line;
+    }
+    if (/^incomplete input/.test(m)) return "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '' at line 1";
+    if ((x = /^no such function: (\w+)/.exec(m))) return 'FUNCTION ' + db + '.' + x[1] + ' does not exist';
+    if ((x = /^CHECK constraint failed: __len_(\w+)/.exec(m))) return "Data too long for column '" + x[1] + "' at row 1";
+    if ((x = /^CHECK constraint failed: __int_(\w+)/.exec(m))) return "Incorrect integer value for column '" + x[1] + "' at row 1";
+    if ((x = /^CHECK constraint failed: __num_(\w+)/.exec(m))) return "Incorrect decimal value for column '" + x[1] + "' at row 1";
+    if ((x = /^table "?(\w+)"? has no column named (\w+)/.exec(m))) return "Unknown column '" + x[2] + "' in 'field list'";
+    if ((x = /^table (\w+) has (\d+) columns but (\d+) values were supplied/.exec(m))) return "Column count doesn't match value count at row 1";
+    if ((x = /^no such table: (\w+)/i.exec(m))) return "Table '" + db + '.' + x[1] + "' doesn't exist";
+    if ((x = /^table (\w+) already exists/.exec(m))) return "Table '" + x[1] + "' already exists";
+    if ((x = /^ambiguous column name: (.+)$/.exec(m))) return "Column '" + x[1] + "' in field list is ambiguous";
+    return m;
+  }
+
+  function renderRel() {
+    const cur = engine.current();
+    const rel = $('rel');
+    if (!cur) { rel.innerHTML = ''; return; }
+    const tables = engine.schema().filter(t => t.kind === 'table');
+    rel.innerHTML = '<label>Relacije v bazi ' + esc(cur) + ':</label>' + tables.map(t =>
+      '<span>' + esc(t.name) + ' ( ' + t.cols.map(c => c.pk ? '<u>' + esc(c.name) + '</u>' : (c.fk ? '#' : '') + esc(c.name)).join(', ') + ' )</span>').join('');
+  }
+  function renderDbs() {
+    const dbs = engine.databases();
+    $('db').innerHTML = dbs.map(d => '<option' + (d === engine.current() ? ' selected' : '') + '>' + esc(d) + '</option>').join('');
+    $('undo').disabled = !engine.canUndo();
+    renderRel();
+  }
+  // MySQL: rezultat deljenja in AVG ima 4 decimalke (5/2 -> 2.5000), NULL je prazna celica
+  function cell(v, dec4) {
+    if (v === null || v === undefined) return '<td></td>';
+    if (v instanceof Uint8Array) return '<td>[BLOB]</td>';
+    if (dec4 && typeof v === 'number') v = v.toFixed(4);
+    return '<td title="' + esc(v) + '">' + esc(v) + '</td>';
+  }
+  function showRows(cols, rows) {
+    const g = $('grid');
+    const dec4 = cols.map(c => /\//.test(c) || /^\s*AVG\s*\(/i.test(c));
+    let body = rows.slice(0, MAXROWS).map(r => '<tr>' + r.map((v, i) => cell(v, dec4[i])).join('') + '</tr>').join('');
+    if (rows.length > MAXROWS) body += '<tr>' + cols.map(() => '<td>...</td>').join('') + '</tr>';
+    g.innerHTML = '<table><thead><tr>' + cols.map(c => '<th title="' + esc(c) + '">' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table>';
+    g.hidden = false;
+  }
+  function msg(text, isErr) {
+    const e = $('err');
+    e.className = isErr ? 'err' : 'ok';
+    e.textContent = text;
+    note('');
+  }
+  // sivo obvestilo pod sporočilom (le v peskovniku: koliko se je spremenilo)
+  function note(text) { $('note').textContent = text; $('note').hidden = !text; }
+
+  /* --- shranjevanje: osvežitev strani ne izgubi dela --- */
+  const KEY_Q = 'opbpeskovnik.query', KEY_S = 'opbpeskovnik.state';
+  function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* brez shrambe */ } }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function saveState() { if (engine) store(KEY_S, engine.isDirty() ? engine.saveState() : null); }
+
+  // vedno se izvede celotna poizvedba, en stavek, v bazi iz spustnega seznama (kot izvirnik)
+  function run() {
+    if (!engine) return;
+    const text = q.value;
+    $('grid').hidden = true;
+    msg('', false);
+    if (text === '') { msg('Can not issue empty query.', true); return; }
+    if (!text.trim()) { msg('Query was empty', true); return; }
+    // več stavkov: MySQL brez multi-queries javi sintaksno napako pri drugem stavku
+    const semi = SQLSandbox.firstSemicolon(text);
+    if (semi >= 0) {
+      const rest = text.slice(semi + 1);
+      if (SQLSandbox.splitStatements(rest).length) {
+        const lead = rest.length - rest.replace(/^\s+/, '').length;
+        const line = text.slice(0, semi + 1 + lead).split('\n').length;
+        const near = rest.trim().replace(/\s*;\s*$/, '');
+        msg("You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '" + near + "' at line " + line, true);
+        return;
+      }
+    }
+    const selected = $('db').value;
+    if (selected) engine.use(selected);
+    const res = engine.runScript(text);
+    // USE nima trajnega učinka: vedno velja izbrana baza
+    const dbs = engine.databases();
+    if (dbs.indexOf(selected) >= 0) engine.use(selected);
+    else if (dbs.length && dbs.indexOf(engine.current()) < 0) engine.use(dbs[0]);
+    const err = res.find(r => r.error);
+    if (err) {
+      msg(mysqlError(err.error, err.sql), true);
+    } else if (!res.length) {
+      msg('ResultSet is from UPDATE. No Data.', true);
+    } else {
+      const last = res[res.length - 1].result;
+      if (last.type !== 'rows') msg('ResultSet is from UPDATE. No Data.', true);
+      else if (!last.values.length) msg('Ni rezultatov', true);
+      else showRows(last.columns, last.values);
+    }
+    renderDbs();
+    saveState();
+  }
+
+  $('run').onclick = run;
+  $('reset').onclick = () => {
+    engine.reset();
+    $('grid').hidden = true;
+    msg('', false);
+    note('Peskovnik: baza je ponastavljena na izhodiščno stanje. Razveljavi to povrne.');
+    renderDbs();
+    saveState();
+  };
+  $('undo').onclick = () => {
+    if (engine.undo()) { $('grid').hidden = true; msg('', false); note('Peskovnik: zadnji zagon je razveljavljen.'); renderDbs(); saveState(); }
+  };
+  // menjava baze ne pobriše rezultata, spremeni se le seznam relacij (kot izvirnik)
+  $('db').onchange = e => { engine.use(e.target.value); renderDbs(); saveState(); };
+  $('sync').onclick = () => $('sync').classList.toggle('on');
+  store(KEY_Q, null);
+
+  loadSql().then(SQL => {
+    engine = SQLSandbox.createEngine(SQL, SEED);
+    const saved = load(KEY_S);
+    let restored = false;
+    if (saved) { try { engine.loadState(saved); restored = true; } catch (e) { store(KEY_S, null); } }
+    if (!restored) engine.reset({ noUndo: true });
+    $('run').disabled = false;
+    renderDbs();
+  }).catch(err => msg('Knjižnice SQLite ni bilo mogoče naložiti: ' + err.message, true));
+})();
+</script>
+</body>
+</html>
