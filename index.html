@@ -42,6 +42,8 @@ td{padding:4px 16px;line-height:22px;min-height:36px;height:36px;border-top:1px 
 tbody tr:first-child td{border-top:0}
 .err{color:var(--error);line-height:26px}
 .ok{color:var(--secondary);line-height:26px;white-space:pre-wrap}
+.success{color:rgb(10,118,52);background:rgba(10,148,64,.1);border-radius:4px;padding:8px 12px;line-height:24px}
+.success[hidden]{display:none}
 .note{color:var(--secondary);font-size:14px;line-height:20px;margin-top:-8px}
 .note[hidden]{display:none}
 .rel{display:flex;flex-direction:column;gap:16px;padding:16px}
@@ -52,10 +54,6 @@ tbody tr:first-child td{border-top:0}
 <body>
 <div class="page">
   <div class="demo">Demo verzija</div>
-  <div class="hrow">
-    <div class="field"><span class="lbl">Koda sobe</span><input class="ro" value="skupina1" readonly></div>
-    <div class="cb" id="sync"><span class="box"></span><span>Sinhroniziraj</span></div>
-  </div>
   <div class="field ta" style="padding-top:20px">
     <span class="lbl">Poizvedba</span>
     <textarea id="q" spellcheck="false">SHOW TABLES;</textarea>
@@ -67,6 +65,7 @@ tbody tr:first-child td{border-top:0}
     <button class="btn red" id="reset" title="Vrne bazo v izhodiščno stanje">Ponastavi bazo</button>
     <button class="btn" id="undo" disabled title="Povrne stanje pred zadnjim zagonom">Razveljavi</button>
   </div>
+  <div class="success" id="success" hidden></div>
   <div class="grid" id="grid" hidden></div>
   <label class="err" id="err"></label>
   <div class="note" id="note" hidden></div>
@@ -586,7 +585,7 @@ tbody tr:first-child td{border-top:0}
         }
         dbs.set(name, newDb());
         dirty = true;
-        return msg("Baza '" + name + "' ustvarjena. Za delo v njej uporabi: USE " + name + ';', 1);
+        return msg("Baza '" + name + "' ustvarjena. Izberi jo v seznamu Podatkovna baza.", 1);
       }
       if ((m = /^DROP\s+(?:DATABASE|SCHEMA)\s+(IF\s+EXISTS\s+)?`?(\w+)`?/i.exec(s))) {
         const name = m[2];
@@ -603,7 +602,7 @@ tbody tr:first-child td{border-top:0}
       if ((m = /^USE\s+`?(\w+)`?/i.exec(s))) {
         if (!dbs.has(m[1])) throw new Error("Unknown database '" + m[1] + "'");
         cur = m[1];
-        return msg("Aktivna baza: " + cur, 0);
+        return msg("Aktivna baza za to poizvedbo: " + cur, 0);
       }
       if (/^SHOW\s+(?:DATABASES|SCHEMAS)\b/i.test(s)) {
         return { type: 'rows', columns: ['Database'], values: Array.from(dbs.keys()).sort().map(function (n) { return [n]; }) };
@@ -938,11 +937,17 @@ const SEED = "CREATE DATABASE trgovina;\nUSE trgovina;\nCREATE TABLE agent (\n  
     g.innerHTML = '<table><thead><tr>' + cols.map(c => '<th title="' + esc(c) + '">' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table>';
     g.hidden = false;
   }
-  function msg(text, isErr) {
+  function msg(text, isErr, keepSuccess) {
     const e = $('err');
     e.className = isErr ? 'err' : 'ok';
     e.textContent = text;
     note('');
+    if (!keepSuccess) success([]);
+  }
+  function success(lines) {
+    const o = $('success');
+    o.innerHTML = lines.map(l => '<div>' + esc(l) + '</div>').join('');
+    o.hidden = !lines.length;
   }
   // sivo obvestilo pod sporočilom (le v peskovniku: koliko se je spremenilo)
   function note(text) { $('note').textContent = text; $('note').hidden = !text; }
@@ -961,18 +966,6 @@ const SEED = "CREATE DATABASE trgovina;\nUSE trgovina;\nCREATE TABLE agent (\n  
     msg('', false);
     if (text === '') { msg('Can not issue empty query.', true); return; }
     if (!text.trim()) { msg('Query was empty', true); return; }
-    // več stavkov: MySQL brez multi-queries javi sintaksno napako pri drugem stavku
-    const semi = SQLSandbox.firstSemicolon(text);
-    if (semi >= 0) {
-      const rest = text.slice(semi + 1);
-      if (SQLSandbox.splitStatements(rest).length) {
-        const lead = rest.length - rest.replace(/^\s+/, '').length;
-        const line = text.slice(0, semi + 1 + lead).split('\n').length;
-        const near = rest.trim().replace(/\s*;\s*$/, '');
-        msg("You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '" + near + "' at line " + line, true);
-        return;
-      }
-    }
     const selected = $('db').value;
     if (selected) engine.use(selected);
     const res = engine.runScript(text);
@@ -981,15 +974,24 @@ const SEED = "CREATE DATABASE trgovina;\nUSE trgovina;\nCREATE TABLE agent (\n  
     if (dbs.indexOf(selected) >= 0) engine.use(selected);
     else if (dbs.length && dbs.indexOf(engine.current()) < 0) engine.use(dbs[0]);
     const err = res.find(r => r.error);
+    const total = SQLSandbox.splitStatements(text).length;
     if (err) {
-      msg(mysqlError(err.error, err.sql), true);
+      // pri več stavkih povemo, kateri je padel; zaradi pravila vse ali nič se nič ni shranilo
+      let t = mysqlError(err.error, err.sql);
+      if (total > 1) t = 'Napaka v ' + res.length + '. stavku: ' + t + (res.length > 1 ? ' Nobena sprememba ni bila shranjena.' : '');
+      msg(t, true);
     } else if (!res.length) {
       msg('ResultSet is from UPDATE. No Data.', true);
     } else {
-      const last = res[res.length - 1].result;
-      if (last.type !== 'rows') msg('ResultSet is from UPDATE. No Data.', true);
-      else if (!last.values.length) msg('Ni rezultatov', true);
-      else showRows(last.columns, last.values);
+      // zeleno: kaj so spremenili ukazi (INSERT, UPDATE, CREATE ...)
+      const done = res.filter(r => r.result.type === 'msg').map(r => r.result.text);
+      if (done.length) success(done.length > 4 ? done.slice(0, 3).concat(['… in še ' + (done.length - 3) + ' ukazov.']) : done);
+      // tabela: rezultat zadnjega SELECT-a (če obstaja)
+      const lastRows = [...res].reverse().find(r => r.result.type === 'rows');
+      if (lastRows) {
+        if (!lastRows.result.values.length) msg('Ni rezultatov', true, true);
+        else showRows(lastRows.result.columns, lastRows.result.values);
+      }
     }
     renderDbs();
     saveState();
@@ -1009,7 +1011,6 @@ const SEED = "CREATE DATABASE trgovina;\nUSE trgovina;\nCREATE TABLE agent (\n  
   };
   // menjava baze ne pobriše rezultata, spremeni se le seznam relacij (kot izvirnik)
   $('db').onchange = e => { engine.use(e.target.value); renderDbs(); saveState(); };
-  $('sync').onclick = () => $('sync').classList.toggle('on');
   store(KEY_Q, null);
 
   loadSql().then(SQL => {
